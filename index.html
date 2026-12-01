@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14121a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<title>Deckvault</title>
+<style>
+  :root{--bg:#14121a;--panel:#1f1c28;--line:#2f2b3b;--text:#ece9f3;--mute:#9a94ab;--accent:#c79bff;--good:#5fd38d;--bad:#ff6b7a}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0;letter-spacing:.3px}
+  #hdrTotal{font-weight:700;color:var(--good)}
+  main{max-width:720px;margin:0 auto;padding:12px 16px}
+  section[hidden]{display:none}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+  nav button{flex:1;background:none;border:0;color:var(--mute);padding:12px 0;font-size:14px}
+  nav button.on{color:var(--accent);font-weight:600}
+  button,.btn{background:var(--accent);color:#1a1024;border:0;border-radius:10px;padding:11px 14px;font-weight:600;font-size:15px;cursor:pointer;display:inline-block;text-align:center}
+  button.ghost,.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.danger{background:var(--bad);color:#fff}
+  button:disabled{opacity:.5}
+  input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;width:100%}
+  label.f{display:block;font-size:12px;color:var(--mute);margin:8px 0 4px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row>*{flex:1}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .mute{color:var(--mute)}
+  .small{font-size:12px}
+  #status{min-height:20px;margin:8px 0;color:var(--mute)}
+  #camWrap{position:relative;width:100%;border-radius:14px;overflow:hidden;background:#000;display:none}
+  #camWrap video{width:100%;height:100%;display:block}
+  #guide{position:absolute;border:2px solid rgba(199,155,255,.9);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+  #guide::after{content:"";position:absolute;left:4%;right:20%;top:2%;height:10%;border:1px dashed #fff;border-radius:4px}
+  #result img.art{width:100%;max-width:260px;border-radius:12px;display:block;margin:0 auto 10px}
+  .prices{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .pill{background:#2a2636;border-radius:999px;padding:4px 10px;font-size:13px}
+  .pill b{color:var(--good)}
+  .list{list-style:none;padding:0;margin:0}
+  .item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .item img{width:46px;border-radius:4px;flex:none}
+  .item .mid{flex:1;min-width:0}
+  .item .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .val{text-align:right;font-weight:600;white-space:nowrap}
+  .up{color:var(--good)} .down{color:var(--bad)}
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .filters input{grid-column:1/-1}
+  .colors{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+  .colors button{padding:6px 10px;font-size:13px;background:transparent;color:var(--mute);border:1px solid var(--line)}
+  .colors button.on{background:var(--accent);color:#1a1024}
+  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+  .stat b{display:block;font-size:20px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td{padding:6px 0;border-bottom:1px solid var(--line)}
+  td:last-child{text-align:right}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(94vw,440px);padding:16px}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  .qty{display:flex;align-items:center;gap:10px}
+  .qty button{width:44px}
+  .qty span{min-width:30px;text-align:center;font-size:18px;font-weight:700}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .actions>*{flex:1}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1>🃏 Deckvault</h1><span>Collection: <span id="hdrTotal">$0.00</span></span></header>
+
+<main>
+  <!-- SCAN -->
+  <section id="tab-scan">
+    <div id="camWrap"><video id="video" playsinline muted></video><div id="guide"></div></div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnCam" class="ghost">Live camera</button>
+      <button id="btnSnap" hidden>Capture</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="btn">📷 Photo a card<input id="photo" type="file" accept="image/*" hidden></label>
+    </div>
+    <div class="small mute" style="margin-top:6px">Tip: fill the photo with the card, straight on, good light.</div>
+    <label class="f">…or search by name</label>
+    <input id="search" list="suggest" placeholder="e.g. Lightning Bolt" autocomplete="off">
+    <datalist id="suggest"></datalist>
+    <div id="status"></div>
+    <div id="result" class="card" hidden></div>
+  </section>
+
+  <!-- COLLECTION -->
+  <section id="tab-collection" hidden>
+    <div class="filters">
+      <input id="fText" placeholder="Filter name, set, type…">
+      <select id="fBinder"></select>
+      <select id="fSort">
+        <option value="value">Sort: value (total)</option>
+        <option value="unit">Sort: price each</option>
+        <option value="name">Sort: name</option>
+        <option value="set">Sort: set</option>
+        <option value="added">Sort: recently added</option>
+        <option value="change">Sort: price change</option>
+      </select>
+    </div>
+    <div class="colors" id="fColors"></div>
+    <div class="mute small" id="fSummary"></div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <!-- STATS -->
+  <section id="tab-stats" hidden>
+    <div class="stat">
+      <div><b id="sTotal">$0</b><span class="small mute">Total value</span></div>
+      <div><b id="sCards">0</b><span class="small mute">Cards</span></div>
+      <div><b id="sUnique">0</b><span class="small mute">Unique</span></div>
+    </div>
+    <div class="actions"><button id="btnRefresh">↻ Refresh all prices</button></div>
+    <div class="mute small" id="sUpdated" style="margin-top:6px"></div>
+    <div class="card"><b>Most valuable</b><table id="sTop"></table></div>
+    <div class="card"><b>By binder</b><table id="sBinders"></table></div>
+    <div class="card"><b>Value history</b><table id="sHistory"></table></div>
+    <div class="card"><b>Backup</b>
+      <div class="actions">
+        <button class="ghost" id="btnCsv">Export CSV</button>
+        <button class="ghost" id="btnJson">Export backup</button>
+        <label class="btn ghost">Import backup<input id="importFile" type="file" accept=".json,application/json" hidden></label>
+      </div>
+    </div>
+    <p class="small mute">Prices from Scryfall (TCGplayer market USD), updated daily. Card data © Wizards of the Coast.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="scan" class="on">Scan</button>
+  <button data-tab="collection">Collection</button>
+  <button data-tab="stats">Stats</button>
+</nav>
+
+<dialog id="edit"></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
