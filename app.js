@@ -16,7 +16,11 @@ function load() {
   try { return Object.assign({cards: [], history: [], updated: null}, JSON.parse(localStorage.getItem(KEY))); }
   catch { return {cards: [], history: [], updated: null}; }
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); renderHeader(); }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { alert('⚠️ Couldn’t save your collection (phone storage is full or blocked). Go to Stats → Export backup now so nothing is lost.'); }
+  renderHeader();
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 function unitPrice(e, prices = e.prices) {
@@ -217,13 +221,18 @@ function prepNames(list) {
 }
 function getNames() {
   if (!namesP) namesP = (async () => {
+    // Kept in the Cache API, NOT localStorage, so it never competes with the collection for space.
+    try { localStorage.removeItem('dv-names'); } catch {}
+    const REQ = 'names.json';
+    let cache = null;
+    try { cache = await caches.open('dv-names'); } catch {}
     try {
-      const c = JSON.parse(localStorage.getItem('dv-names') || 'null');
-      if (c && Date.now() - c.t < 7 * 864e5) return prepNames(c.n);
+      const hit = cache && await cache.match(REQ);
+      if (hit) { const c = await hit.json(); if (Date.now() - c.t < 7 * 864e5) return prepNames(c.n); }
     } catch {}
     status('Downloading card name list (first time only)…');
     const r = await sf('/catalog/card-names');
-    try { localStorage.setItem('dv-names', JSON.stringify({t: Date.now(), n: r.data})); } catch {}
+    try { await cache?.put(REQ, new Response(JSON.stringify({t: Date.now(), n: r.data}), {headers: {'Content-Type': 'application/json'}})); } catch {}
     return prepNames(r.data);
   })().catch(e => { namesP = null; throw e; });
   return namesP;
@@ -271,8 +280,10 @@ async function identifyFromLines(lines, maxLines = 3) {
   return sf('/cards/named?exact=' + encodeURIComponent(best.full));
 }
 // OCR one region with both polarities; returns a card or null.
+let lastStrip = null;
 async function tryRegion(src, x, y, w, h) {
   const gray = grayCrop(src, x, y, w, h, 1600);
+  if (!lastStrip) lastStrip = gray;
   for (const img of [binarize(gray), gray, binarize(gray, true)]) {
     const card = await identifyFromLines(await ocrLines(img, '7', NAME_CHARS), 2);
     if (card) return card;
@@ -296,7 +307,7 @@ async function readCollector(src, box) {
 let lastShot = null;   // {src, box} — kept for tap-to-read
 // src: an <img>/<canvas>; box: where the card is in src pixels (whole photo, or the camera guide)
 async function identify(src, box) {
-  lastOcr = ''; lastShot = {src, box};
+  lastOcr = ''; lastStrip = null; lastShot = {src, box};
   try {
     let card = null;
     // Name bar: a few crops in case the card isn't perfectly lined up
@@ -325,7 +336,9 @@ function showTapToRead() {
   status('Couldn’t read it automatically. <b>Tap the card’s name</b> in the picture below, or type it in the search box.');
   const r = $('#result');
   r.hidden = false;
-  r.innerHTML = `<img id="tapImg" src="${url}" style="width:100%;border-radius:10px;touch-action:manipulation;cursor:crosshair">`;
+  r.innerHTML = `<img id="tapImg" src="${url}" style="width:100%;border-radius:10px;touch-action:manipulation;cursor:crosshair">
+    ${lastStrip ? `<div class="small mute" style="margin-top:8px">What the scanner read as the name area${lastOcr ? ` (it saw “${esc(lastOcr)}”)` : ''}:</div>
+    <img src="${lastStrip.toDataURL('image/jpeg', 0.7)}" style="width:100%;border-radius:6px;margin-top:4px">` : ''}`;
   $('#tapImg').onclick = async ev => {
     const img = ev.target, rect = img.getBoundingClientRect();
     const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
@@ -382,6 +395,7 @@ $('#btnCam').onclick = async () => {
     $('#camWrap').style.display = 'block';
     $('#camWrap').style.aspectRatio = v.videoWidth + '/' + v.videoHeight;
     placeGuide();
+    v.onresize = () => { $('#camWrap').style.aspectRatio = v.videoWidth + '/' + v.videoHeight; placeGuide(); };
     $('#btnSnap').hidden = false; $('#btnCam').textContent = 'Stop camera';
     status('Line the card up inside the frame, name in the dashed box, then Capture.');
     getWorker(); getNames().catch(() => {});
@@ -454,7 +468,7 @@ async function showResult(card, hint) {
 function finishOptions(c) {
   const opts = c.finishes.map(f => [f, finishLabel({finish: f, foilType: c.foilType})]);
   // Manual surge option for printings Scryfall doesn't tag as surge (priced at the regular foil price)
-  if (c.foilType !== SURGE) opts.push(['surge', '⚡ Surge foil (manual)']);
+  if (c.foilType !== SURGE && c.finishes.includes('foil')) opts.push(['surge', '⚡ Surge foil (manual)']);
   return opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
 }
 const printTag = x => x.foilType === SURGE ? ' ⚡ SURGE' : x.foilType ? ' ✨ ' + x.foilType.toUpperCase() : '';
